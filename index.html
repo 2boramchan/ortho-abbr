@@ -106,7 +106,11 @@
     <section id="view-quiz" role="tabpanel" aria-labelledby="tab-quiz" hidden>
       <div id="quiz-setup" class="panel">
         <h2>주관식 퀴즈</h2>
-        <p>약어를 보고 <b>영어 풀네임</b>을 입력하세요. 대소문자·띄어쓰기·하이픈·마침표는 신경 쓰지 않아도 돼요.</p>
+        <fieldset id="quiz-mode-box" hidden>
+          <legend>문제 유형</legend>
+          <div class="chips" id="quiz-mode"></div>
+        </fieldset>
+        <p id="quiz-desc">약어를 보고 <b>영어 풀네임</b>을 입력하세요. 대소문자·띄어쓰기·하이픈·마침표는 신경 쓰지 않아도 돼요.</p>
         <p class="muted" id="quiz-pool"></p>
         <fieldset>
           <legend>문제 수</legend>
@@ -126,7 +130,7 @@
         <div class="panel q">
           <div class="abbr" id="quiz-abbr"></div>
           <form id="quiz-form" autocomplete="off">
-            <label for="quiz-input" class="sr-only">영어 풀네임</label>
+            <label for="quiz-input" class="sr-only" id="quiz-input-label">영어 풀네임</label>
             <input id="quiz-input" type="text" placeholder="영어 풀네임 입력 후 Enter"
                    autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="done">
             <div class="q-actions" id="q-ask-actions">

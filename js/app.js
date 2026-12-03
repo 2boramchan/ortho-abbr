@@ -1,4 +1,4 @@
-import { grade } from './grade.js';
+import { grade, gradeKo } from './grade.js';
 import * as store from './store.js';
 import { blank, weightOf, promote, demote, weightedShuffle, shuffle } from './leitner.js';
 
@@ -17,6 +17,7 @@ const SUBJECTS = {
     file: 'data/gs.json',
     tags: ['암·종양', '질환·감염', '수술명', '검사·시술', '기타'],
     source: '「Essential Medical Abbreviations for GS Wards」',
+    koQuiz: true, // 약어 → 한국어 뜻 퀴즈 제공
   },
   ns: {
     name: '신경외과(NS)',
@@ -52,6 +53,29 @@ const STATUSES = [
   { id: 'unseen', label: '안 본 것만' },
 ];
 const QUIZ_LENS = [10, 20, 30, 0]; // 0 = 전체
+const QUIZ_MODES = [
+  { id: 'en', label: '영어 풀네임' },
+  { id: 'ko', label: '한국어 뜻' },
+];
+const QUIZ_MODE_TEXT = {
+  en: {
+    desc: '약어를 보고 <b>영어 풀네임</b>을 입력하세요. 대소문자·띄어쓰기·하이픈·마침표는 신경 쓰지 않아도 돼요.',
+    label: '영어 풀네임',
+    placeholder: '영어 풀네임 입력 후 Enter',
+    close: '아깝다! 철자가 조금 달라요',
+    override: '철자만 틀렸어요, 정답 처리',
+    overridden: '정답 처리했어요 (철자 확인!)',
+  },
+  ko: {
+    desc: '약어(이니셜)를 보고 <b>한국어 뜻</b>을 입력하세요. 띄어쓰기는 신경 쓰지 않아도 되고, 괄호 속 설명은 빼고 써도 돼요. 표현만 다르고 뜻이 맞으면 "뜻은 맞았어요" 버튼으로 정답 처리하세요.',
+    label: '한국어 뜻',
+    placeholder: '한국어 뜻 입력 후 Enter',
+    close: '아깝다! 한두 글자가 달라요',
+    override: '뜻은 맞았어요, 정답 처리',
+    overridden: '정답 처리했어요 (표현 확인!)',
+  },
+};
+const quizModeOf = () => (SUBJECTS[S.subject].koQuiz && S.settings.quizMode === 'ko' ? 'ko' : 'en');
 const THEMES = ['auto', 'light', 'dark'];
 const THEME_LABEL = { auto: '자동', light: '라이트', dark: '다크' };
 
@@ -64,7 +88,7 @@ const S = {
   byAbbr: new Map(),
   progress: {},
   filters: blankFilters(),
-  settings: { theme: 'auto', shuffle: false, quizLen: 20, subject: 'ortho' },
+  settings: { theme: 'auto', shuffle: false, quizLen: 20, quizMode: 'en', subject: 'ortho' },
   view: 'cards',
   cards: { order: [], idx: 0, flipped: false },
   quiz: null,
@@ -236,6 +260,13 @@ function renderQuizSetup() {
     chip(n ? `${n}문제` : `전체(${pool.length})`, S.settings.quizLen === n, () => {
       S.settings.quizLen = n; persist(); renderQuizSetup();
     })));
+  const modeBox = $('quiz-mode-box');
+  modeBox.hidden = !SUBJECTS[S.subject].koQuiz;
+  $('quiz-mode').replaceChildren(...QUIZ_MODES.map((m) =>
+    chip(m.label, quizModeOf() === m.id, () => {
+      S.settings.quizMode = m.id; persist(); renderQuizSetup();
+    })));
+  $('quiz-desc').innerHTML = QUIZ_MODE_TEXT[quizModeOf()].desc;
   $('quiz-start').disabled = !pool.length;
   showQuizPart('setup');
 }
@@ -248,7 +279,12 @@ function showQuizPart(part) {
 
 function startQuiz(abbrs) {
   if (!abbrs.length) return;
-  S.quiz = { phase: 'ask', questions: abbrs, i: 0, score: 0, records: [] };
+  const mode = quizModeOf();
+  S.quiz = { phase: 'ask', mode, questions: abbrs, i: 0, score: 0, records: [] };
+  const txt = QUIZ_MODE_TEXT[mode];
+  $('quiz-input').placeholder = txt.placeholder;
+  $('quiz-input-label').textContent = txt.label;
+  $('quiz-override').textContent = txt.override;
   showQuizPart('play');
   renderQuestion();
 }
@@ -285,17 +321,18 @@ function renderQuestion() {
   }
 
   const rec = q.records[q.i];
+  const txt = QUIZ_MODE_TEXT[q.mode];
   input.classList.add(rec.correct ? 'is-correct' : 'is-wrong');
   const v = $('quiz-verdict');
   if (rec.correct) {
     v.className = 'verdict good';
-    v.textContent = rec.overridden ? '정답 처리했어요 (철자 확인!)' : '정답이에요!';
+    v.textContent = rec.overridden ? txt.overridden : '정답이에요!';
   } else if (rec.status === 'skip') {
     v.className = 'verdict bad';
     v.textContent = '정답은 이거예요';
   } else if (rec.status === 'close') {
     v.className = 'verdict close';
-    v.textContent = '아깝다! 철자가 조금 달라요';
+    v.textContent = txt.close;
   } else {
     v.className = 'verdict bad';
     v.textContent = '틀렸어요';
@@ -305,9 +342,10 @@ function renderQuestion() {
     const li = document.createElement('li');
     const full = document.createElement('div');
     full.className = 'a-full';
-    full.textContent = (entries.length > 1 ? '• ' : '') + e.full;
+    const ko = q.mode === 'ko';
+    full.textContent = (entries.length > 1 ? '• ' : '') + (ko ? e.ko : e.full);
     li.append(full);
-    const sub = [e.ko, e.note && `※ ${e.note}`].filter(Boolean).join(' · ');
+    const sub = [ko ? e.full : e.ko, e.note && `※ ${e.note}`].filter(Boolean).join(' · ');
     if (sub) {
       const s = document.createElement('div');
       s.className = 'a-sub';
@@ -335,7 +373,7 @@ function submitAnswer(skip = false) {
   if (skip) {
     rec = { abbr, input: '', correct: false, status: 'skip' };
   } else {
-    const g = grade(input, S.byAbbr.get(abbr));
+    const g = (q.mode === 'ko' ? gradeKo : grade)(input, S.byAbbr.get(abbr));
     if (g.status === 'empty') {
       $('quiz-hint').textContent = '답을 입력하거나, 모르면 Esc(모르겠어요)를 누르세요.';
       $('quiz-input').focus();
@@ -391,7 +429,7 @@ function showResult() {
     const li = document.createElement('li');
     const b = document.createElement('b');
     b.textContent = r.abbr;
-    li.append(b, S.byAbbr.get(r.abbr).map((e) => e.full).join(' / '));
+    li.append(b, S.byAbbr.get(r.abbr).map((e) => (q.mode === 'ko' ? `${e.ko} (${e.full})` : e.full)).join(' / '));
     if (r.input) {
       const y = document.createElement('div');
       y.className = 'yours';

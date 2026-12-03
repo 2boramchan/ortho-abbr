@@ -1,5 +1,5 @@
 // 채점 함수 테스트. tests/index.html 에서 실행(브라우저 또는 헤드리스 Chrome).
-import { grade, normalize } from '../js/grade.js';
+import { grade, normalize, gradeKo } from '../js/grade.js';
 
 // 채점 케이스는 거르기 전 167개(fixture)로, 데이터 무결성은 실제 앱 데이터(55개)로 검사
 const fixture = await (await fetch('fixture_ortho167.json')).json();
@@ -62,6 +62,29 @@ nchecks.forEach(([a, b], i) => {
   if (!ok) fail++;
   rows.push(`${ok ? 'PASS' : 'FAIL'}  normalize #${i + 1}: "${a}" === "${b}"`);
 });
+// 한국어 뜻 채점(GS)
+const gs = await (await fetch('../data/gs.json')).json();
+const gsBy = (abbr) => gs.filter((e) => e.abbr === abbr);
+const koCases = [
+  ['원문 그대로', 'AGC', '진행성 위암', 'correct'],
+  ['띄어쓰기 없이', 'CHB', '만성B형간염', 'correct'],
+  ['괄호 설명 생략', 'CEA', '종양표지자', 'correct'],
+  ['괄호 포함', 'CA', '종양표지자 (췌장암, 담도암 등)', 'correct'],
+  ['한 글자 틀림 → close', 'HCC', '간세포종', 'close'],
+  ['반대 뜻', 'AGC', '조기 위암', 'wrong'],
+  ['빈 입력', 'LT', '  ', 'empty'],
+];
+for (const [desc, abbr, input, want] of koCases) {
+  const entries = gsBy(abbr);
+  const got = entries.length ? gradeKo(input, entries).status : `NO DATA(${abbr})`;
+  const ok = got === want;
+  if (!ok) fail++;
+  rows.push(`${ok ? 'PASS' : 'FAIL'}  [KO] ${desc.padEnd(20)} [${abbr}] "${input}" → ${got}${ok ? '' : ` (기대: ${want})`}`);
+}
+const gsOk = gs.length === 30 && gs.every((e) => e.ko);
+if (!gsOk) fail++;
+rows.push(`${gsOk ? 'PASS' : 'FAIL'}  데이터: GS 30개 모두 한국어 뜻 있음`);
+
 // 데이터 무결성
 const dupes = Object.entries(data.reduce((m, e) => ((m[e.abbr] = (m[e.abbr] || 0) + 1), m), {})).filter(([, n]) => n > 1);
 const integrity = [
@@ -74,7 +97,7 @@ const integrity = [
 ];
 for (const [d, ok] of integrity) { if (!ok) fail++; rows.push(`${ok ? 'PASS' : 'FAIL'}  데이터: ${d}`); }
 
-const total = cases.length + nchecks.length + integrity.length;
+const total = cases.length + nchecks.length + integrity.length + koCases.length + 1;
 rows.push('', `${total - fail} / ${total} 통과`);
 document.getElementById('out').textContent = rows.join('\n');
 document.title = fail ? `FAIL ${fail}` : 'ALL PASS';

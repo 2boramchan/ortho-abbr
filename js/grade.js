@@ -56,3 +56,41 @@ export function grade(input, entries) {
     ? { status: 'close', entry: best.entry, distance: best.distance }
     : { status: 'wrong', entry: best.entry, distance: best.distance };
 }
+
+/* ---------- 한국어 뜻 채점 ---------- */
+
+// 한국어는 띄어쓰기·문장부호를 무시하고 비교한다.
+const STRIP_KO = /[\s\-‐-―.,·'’‘"“”()[\]{}/=:;~]/g;
+export function normalizeKo(s) {
+  return String(s ?? '').normalize('NFC').toLowerCase().replace(STRIP_KO, '');
+}
+
+/** 한국어 뜻으로 인정하는 표기: 원문, 괄호 설명을 뺀 표기, koAlt */
+export function acceptedKoForms(entry) {
+  const forms = [entry.ko, ...(entry.koAlt || [])];
+  const noParen = String(entry.ko || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  if (noParen && noParen !== entry.ko) forms.push(noParen);
+  return forms.filter(Boolean);
+}
+
+/**
+ * 약어를 보고 한국어 뜻을 입력하는 문제의 채점.
+ * 한글은 한 글자가 정보량이 커서 6글자당 1자까지만 '아깝다'로 본다.
+ */
+export function gradeKo(input, entries) {
+  const n = normalizeKo(input);
+  if (!n) return { status: 'empty' };
+  let best = null;
+  for (const entry of entries) {
+    for (const form of acceptedKoForms(entry)) {
+      const f = normalizeKo(form);
+      if (f === n) return { status: 'correct', entry, distance: 0 };
+      const d = levenshtein(n, f);
+      if (!best || d < best.distance) best = { entry, distance: d, len: f.length };
+    }
+  }
+  const tolerance = Math.max(1, Math.floor(best.len / 6));
+  return best.distance <= tolerance
+    ? { status: 'close', entry: best.entry, distance: best.distance }
+    : { status: 'wrong', entry: best.entry, distance: best.distance };
+}
