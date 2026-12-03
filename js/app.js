@@ -1,6 +1,6 @@
 import { grade, gradeKo } from './grade.js';
 import * as store from './store.js';
-import { blank, weightOf, promote, demote, weightedShuffle, shuffle } from './leitner.js';
+import { blank, weightOf, promote, demote, weightedShuffle } from './leitner.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -245,16 +245,13 @@ function quizPool() {
   const abbrs = [...new Set(filtered().map((e) => e.abbr))];
   return abbrs;
 }
-function groupWeight(abbr) {
-  return Math.max(...S.byAbbr.get(abbr).map((e) => weightOf(S.progress[e.id])));
-}
 
 function renderQuizSetup() {
   if (S.quiz && S.quiz.phase !== 'setup') return;
   S.quiz = { phase: 'setup' };
   const pool = quizPool();
   $('quiz-pool').textContent = pool.length
-    ? `현재 필터에 해당하는 약어 ${pool.length}개 중에서 출제돼요. 틀리거나 헷갈린 약어가 더 자주 나와요.`
+    ? `현재 필터에 해당하는 약어 ${pool.length}개 중에서 단어표 순서대로 출제돼요.`
     : '현재 필터에 해당하는 약어가 없어요. 위의 필터를 바꿔 보세요.';
   $('quiz-len').replaceChildren(...QUIZ_LENS.map((n) =>
     chip(n ? `${n}문제` : `전체(${pool.length})`, S.settings.quizLen === n, () => {
@@ -292,7 +289,7 @@ function startQuiz(abbrs) {
 function startNewQuiz() {
   const pool = quizPool();
   const n = S.settings.quizLen || pool.length;
-  startQuiz(weightedShuffle(pool, groupWeight).slice(0, n));
+  startQuiz(pool.slice(0, n)); // 항상 단어표 순서대로 출제
 }
 
 function renderQuestion() {
@@ -513,7 +510,7 @@ function bind() {
   $('quiz-next').addEventListener('click', nextQuestion);
   $('result-retry').addEventListener('click', () => {
     const wrong = S.quiz.records.filter((r) => !r.correct).map((r) => r.abbr);
-    startQuiz(shuffle(wrong));
+    startQuiz(wrong); // 틀린 문제도 순서대로
   });
   $('result-new').addEventListener('click', () => { S.quiz = null; renderQuizSetup(); $('quiz-start').focus(); });
 
